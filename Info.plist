@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+ <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+ <key>CFBundleIdentifier</key><string>io.github.akagiyui.nativeflash</string>
+ <key>CFBundleName</key><string>NativeFlash</string>
+ <key>CFBundleDisplayName</key><string>NativeFlash</string>
+ <key>CFBundlePackageType</key><string>APPL</string>
+ <key>CFBundleIconFile</key><string>AppIcon.icns</string>
+ <key>CFBundleExecutable</key><string>NativeFlash</string>
+ <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+ <key>CFBundleShortVersionString</key><string>0.3.0</string>
+ <key>CFBundleVersion</key><string>8</string>
+ <key>LSMinimumSystemVersion</key><string>14.0</string>
+ <key>NSHighResolutionCapable</key><true/>
+ <key>NSPrincipalClass</key><string>NSApplication</string>
+ <key>NSRemovableVolumesUsageDescription</key><string>检查所选存储卡或 U 盘的访问权限。仅在你确认清空并写入后才会烧录镜像。</string>
+ <key>NSDocumentsFolderUsageDescription</key><string>读取你选择的磁盘镜像。</string>
+</dict></plist>

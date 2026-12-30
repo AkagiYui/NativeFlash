@@ -1,0 +1,9 @@
+dist/
+.DS_Store
+*.app
+*.syso
+*.zip
+*.tar.gz
+NativeFlash
+NativeFlash.exe
+NativeFlash.png

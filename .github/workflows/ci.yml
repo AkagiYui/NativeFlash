@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -v ./...
+
+  build:
+    name: Build packages
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Check build scripts
+        run: bash -n build.sh build-cross.sh
+
+      - name: Build macOS universal bundle
+        run: ./build.sh ./dist/macos
+
+      - name: Build Windows and Linux archives
+        run: ./build-cross.sh ./dist/cross
+
+      - name: Generate SHA256SUMS
+        run: |
+          mkdir -p ./dist/release
+          cp ./dist/macos/NativeFlash-macOS-universal.zip ./dist/release/
+          cp ./dist/cross/NativeFlash-* ./dist/release/
+          (cd ./dist/release && shasum -a 256 NativeFlash-* > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: nativeflash-packages
+          path: dist/release/
+          if-no-files-found: error
