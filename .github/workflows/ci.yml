@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     env:
       CGO_ENABLED: "0"
     steps:
@@ -34,10 +34,10 @@ jobs:
       - name: Test
         run: go test -v ./...
 
-  build:
-    name: Build packages
+  build-cross:
+    name: Build Linux & Windows
     needs: test
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -47,25 +47,58 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Check build scripts
-        run: bash -n build.sh build-cross.sh
-
-      - name: Build macOS universal bundle
-        run: ./build.sh ./dist/macos
+      - name: Check script
+        run: bash -n build-cross.sh
 
       - name: Build Windows and Linux archives
         run: ./build-cross.sh ./dist/cross
 
       - name: Generate SHA256SUMS
         run: |
-          mkdir -p ./dist/release
-          cp ./dist/macos/NativeFlash-macOS-universal.zip ./dist/release/
-          cp ./dist/cross/NativeFlash-* ./dist/release/
-          (cd ./dist/release && shasum -a 256 NativeFlash-* > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+          (cd ./dist/cross && sha256sum NativeFlash-* > SHA256SUMS && sha256sum -c SHA256SUMS)
 
-      - name: Upload build artifacts
+      - name: Upload Linux & Windows artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: nativeflash-packages
-          path: dist/release/
+          name: nativeflash-linux-windows
+          path: dist/cross/
+          if-no-files-found: error
+
+  macos:
+    name: Test & Build (macOS)
+    runs-on: macos-15-intel
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -v ./...
+
+      - name: Check script
+        run: bash -n build.sh
+
+      - name: Build macOS universal bundle
+        run: ./build.sh ./dist/macos
+
+      - name: Generate SHA256SUMS
+        run: |
+          mkdir -p ./dist/macos-release
+          cp ./dist/macos/NativeFlash-macOS-universal.zip ./dist/macos-release/
+          (cd ./dist/macos-release && shasum -a 256 NativeFlash-* > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nativeflash-macos
+          path: dist/macos-release/
           if-no-files-found: error
