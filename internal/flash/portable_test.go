@@ -45,8 +45,8 @@ func TestHeldLocksReleasedOnce(t *testing.T) {
 	calls := 0
 	d := target{File: f, release: func() error {
 		calls++
-		if _, e := f.Stat(); !errors.Is(e, os.ErrClosed) {
-			t.Fatal("released before close")
+		if _, e := f.Read(make([]byte, 1)); !errors.Is(e, os.ErrClosed) {
+			t.Fatalf("released before close: %v", e)
 		}
 		return nil
 	}}
