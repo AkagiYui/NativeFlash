@@ -37,8 +37,6 @@ go vet ./...
 ./build-cross.sh
 ```
 
-> **macOS 公证发布**：运行 `./build.sh` 时传入 `SIGN_IDENTITY`（Developer ID 证书名）与 `NOTARY_PROFILE`（`xcrun notarytool` 钥匙串配置名），即可自动完成 Hardened Runtime 签名、Apple 公证与票据装订。
-
 ## 许可证
 
 本项目基于 [MIT License](LICENSE) 开源。NativeFlash 为独立开发项目，与 balena.io / balenaEtcher 无任何隶属或背书关系。
