@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-cross:
+    name: Build Linux & Windows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build Windows and Linux archives
+        run: ./build-cross.sh ./dist/cross
+
+      - name: Upload Linux & Windows artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-cross
+          path: dist/cross/NativeFlash-*
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS (ad-hoc signed)
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build macOS universal bundle
+        run: ./build.sh ./dist/macos
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-macos
+          path: dist/macos/NativeFlash-macOS-universal.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-cross, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd release-assets
+          sha256sum NativeFlash-* > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          ls -lh
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat <<'EOF' > release-notes.md
+          ### 下载说明
+
+          - **macOS**：`NativeFlash-macOS-universal.zip`（Apple Silicon / Intel 通用，当前为本地自签名、未经 Apple 公证；首次打开若提示无法验证开发者，请在「系统设置 → 隐私与安全」中允许，或执行 `xattr -cr NativeFlash.app`）。
+          - **Windows**：`NativeFlash-windows-amd64.zip` / `NativeFlash-windows-arm64.zip`（启动时请求 UAC 管理员权限）。
+          - **Linux**：`NativeFlash-linux-amd64.tar.gz` / `NativeFlash-linux-arm64.tar.gz`（需要 GTK 4.14+、D-Bus 与 UDisks2）。
+          - **校验清单**：`SHA256SUMS`。
+          EOF
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "NativeFlash $GITHUB_REF_NAME" \
+            --notes-file release-notes.md
