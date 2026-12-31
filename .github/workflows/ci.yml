@@ -87,13 +87,15 @@ jobs:
       - name: Check script
         run: bash -n build.sh
 
-      - name: Build macOS universal bundle
-        run: ./build.sh ./dist/macos
+      - name: Build macOS universal bundle and DMG
+        run: |
+          ./build.sh ./dist/macos
+          hdiutil verify ./dist/macos/NativeFlash-macOS-universal.dmg
 
       - name: Generate SHA256SUMS
         run: |
           mkdir -p ./dist/macos-release
-          cp ./dist/macos/NativeFlash-macOS-universal.zip ./dist/macos-release/
+          cp ./dist/macos/NativeFlash-macOS-universal.zip ./dist/macos/NativeFlash-macOS-universal.dmg ./dist/macos-release/
           (cd ./dist/macos-release && shasum -a 256 NativeFlash-* > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 
       - name: Upload macOS artifact

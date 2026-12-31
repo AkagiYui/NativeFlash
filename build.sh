@@ -51,4 +51,18 @@ if [[ -n "$notary_profile" ]]; then
 fi
 ditto "$app" "$dest/NativeFlash.app"
 ditto -c -k --keepParent "$dest/NativeFlash.app" "$dest/NativeFlash-macOS-universal.zip"
+dmg_stage="$stage/dmg"
+mkdir -p "$dmg_stage"
+ditto "$dest/NativeFlash.app" "$dmg_stage/NativeFlash.app"
+ln -s /Applications "$dmg_stage/Applications"
+dmg="$dest/NativeFlash-macOS-universal.dmg"
+hdiutil create -volname "NativeFlash" -srcfolder "$dmg_stage" -ov -format UDZO "$dmg" >/dev/null
+if [[ "$sign_identity" != "-" ]]; then
+ codesign --force --timestamp --sign "$sign_identity" "$dmg"
+ if [[ -n "$notary_profile" ]]; then
+  xcrun notarytool submit "$dmg" --keychain-profile "$notary_profile" --wait
+  xcrun stapler staple "$dmg"
+  xcrun stapler validate "$dmg"
+ fi
+fi
 echo "$dest/NativeFlash.app"

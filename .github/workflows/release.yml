@@ -4,13 +4,19 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (e.g. v0.3.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   build-cross:
-    name: Build Linux & Windows
+    name: Build Linux & Windows archives
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -31,8 +37,54 @@ jobs:
           path: dist/cross/NativeFlash-*
           if-no-files-found: error
 
+  build-windows-setup:
+    name: Build Windows Setup (.exe)
+    needs: build-cross
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Windows archives
+        uses: actions/download-artifact@v8
+        with:
+          name: dist-cross
+          path: dist/cross
+
+      - name: Build Inno Setup installers
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $version = $env:RELEASE_TAG -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+') { $version = '0.3.0' }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          New-Item -ItemType Directory -Force -Path dist/setup | Out-Null
+          $outDir = (Resolve-Path dist/setup).Path
+          foreach ($arch in @('amd64', 'arm64')) {
+            $zip = "dist/cross/NativeFlash-windows-$arch.zip"
+            $extract = "dist/extract-$arch"
+            Expand-Archive -Path $zip -DestinationPath $extract -Force
+            $srcDir = (Resolve-Path "$extract/NativeFlash-windows-$arch").Path
+            & $iscc "/DMyAppVersion=$version" "/DMyArch=$arch" "/DMySourceDir=$srcDir" "/DMyOutputDir=$outDir" "installer/windows/NativeFlash.iss"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Get-ChildItem dist/setup
+
+      - name: Upload Windows Setup artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-windows-setup
+          path: dist/setup/NativeFlash-windows-*-setup.exe
+          if-no-files-found: error
+
   build-macos:
-    name: Build macOS (ad-hoc signed)
+    name: Build macOS (.zip & .dmg, ad-hoc signed)
     runs-on: macos-15-intel
     steps:
       - name: Checkout
@@ -43,19 +95,23 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Build macOS universal bundle
-        run: ./build.sh ./dist/macos
+      - name: Build macOS universal bundle and DMG
+        run: |
+          ./build.sh ./dist/macos
+          hdiutil verify ./dist/macos/NativeFlash-macOS-universal.dmg
 
-      - name: Upload macOS artifact
+      - name: Upload macOS artifacts
         uses: actions/upload-artifact@v7
         with:
           name: dist-macos
-          path: dist/macos/NativeFlash-macOS-universal.zip
+          path: |
+            dist/macos/NativeFlash-macOS-universal.zip
+            dist/macos/NativeFlash-macOS-universal.dmg
           if-no-files-found: error
 
   release:
     name: Publish GitHub Release
-    needs: [build-cross, build-macos]
+    needs: [build-cross, build-windows-setup, build-macos]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
@@ -71,19 +127,25 @@ jobs:
           sha256sum -c SHA256SUMS
           ls -lh
 
-      - name: Create GitHub Release
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           cat <<'EOF' > release-notes.md
           ### 下载说明
 
-          - **macOS**：`NativeFlash-macOS-universal.zip`（Apple Silicon / Intel 通用，当前为本地自签名、未经 Apple 公证；首次打开若提示无法验证开发者，请在「系统设置 → 隐私与安全」中允许，或执行 `xattr -cr NativeFlash.app`）。
-          - **Windows**：`NativeFlash-windows-amd64.zip` / `NativeFlash-windows-arm64.zip`（启动时请求 UAC 管理员权限）。
+          - **macOS**：`NativeFlash-macOS-universal.dmg`（推荐，拖入 Applications 安装）或 `NativeFlash-macOS-universal.zip`（Apple Silicon / Intel 通用，当前为本地自签名、未经 Apple 公证；首次打开若提示无法验证开发者，请在「系统设置 → 隐私与安全」中允许，或执行 `xattr -cr NativeFlash.app`）。
+          - **Windows**：安装版 `NativeFlash-windows-amd64-setup.exe` / `NativeFlash-windows-arm64-setup.exe`，或便携压缩包 `NativeFlash-windows-amd64.zip` / `NativeFlash-windows-arm64.zip`（启动时请求 UAC 管理员权限）。
           - **Linux**：`NativeFlash-linux-amd64.tar.gz` / `NativeFlash-linux-arm64.tar.gz`（需要 GTK 4.14+、D-Bus 与 UDisks2）。
           - **校验清单**：`SHA256SUMS`。
           EOF
-          gh release create "$GITHUB_REF_NAME" release-assets/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "NativeFlash $GITHUB_REF_NAME" \
-            --notes-file release-notes.md
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --title "NativeFlash $RELEASE_TAG" --notes-file release-notes.md
+          else
+            gh release create "$RELEASE_TAG" release-assets/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "NativeFlash $RELEASE_TAG" \
+              --notes-file release-notes.md
+          fi
